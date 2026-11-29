@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
 import { extname, resolve, sep } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { z, ZodError } from "zod";
@@ -601,8 +600,11 @@ const registerStaticSpa = (app: FastifyInstance, staticRoot: string): void => {
     const pathname = decodeURIComponent(request.url.split("?")[0] ?? request.url);
     const candidate = resolve(root, `.${pathname}`);
     if (!(candidate === root || candidate.startsWith(`${root}${sep}`))) throw new AppError("NOT_FOUND", "静态资源不存在");
-    const path = existsSync(candidate) && extname(candidate) ? candidate : resolve(root, "index.html");
-    if (!existsSync(path)) throw new AppError("NOT_FOUND", "静态页面尚未构建");
+    const indexPath = resolve(root, "index.html");
+    const path = extname(candidate) && statSync(candidate, { throwIfNoEntry: false })?.isFile() ? candidate : indexPath;
+    if (path === indexPath && !statSync(indexPath, { throwIfNoEntry: false })?.isFile()) {
+      throw new AppError("NOT_FOUND", "静态页面尚未构建");
+    }
     reply.type(mimeType(path)).header("Cache-Control", extname(path) === ".html" ? "no-cache" : "public,max-age=31536000,immutable");
     return readFile(path);
   });
